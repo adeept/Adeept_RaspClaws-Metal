@@ -436,7 +436,7 @@ class Client(QWidget):
         grid.setSpacing(4)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        for index, command in enumerate(("automatic", "trackLine", "keepDistance", "motionGet")):
+        for index, command in enumerate(("automatic", "keepDistance", "motionGet")):
             button = QToolButton()
             button.setText(nice(command))
             button.setToolTip(command)

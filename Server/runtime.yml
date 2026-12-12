@@ -1,0 +1,200 @@
+# Runtime configuration: server profiles, gait, servo bank and peripherals.
+server:
+  # app: mobile app profile, web: browser profile. CLI --mode overrides this.
+  mode: web
+  host: 0.0.0.0
+  port: 8888
+
+  vision:
+    enabled: true
+    camera: auto              # auto / usb / csi
+    width: 640
+    height: 480
+    fps: 30
+    web: true                 # start the camera stream on web_port
+    web_port: 5000
+
+  modes:
+    app:
+      auth:
+        enabled: false
+      line_pos_scale: 4.8      # app sends 0..100, camera line width is 480
+      commands:
+        # --- stop / stand 
+        DTS: {action: halt}
+        DS: {action: stop}
+        TS: {action: stop}
+        stop: {action: stop}
+        stand: {action: stop}
+
+        # --- walking
+        forward: {action: drive, direction: 1, speed: current}
+        backward: {action: drive, direction: -1, speed: current}
+        left: {action: turn, direction: -1}
+        right: {action: turn, direction: 1}
+        wsB: {action: speed, args: 1}
+        # pace: fast = tripod, slow = ripple
+        fast: {action: gait, name: tripod}
+        slow: {action: gait, name: ripple}
+
+        # --- camera gimbal (ch12 pan, ch13 tilt); ch14 pans the ultrasonic
+        lookleft: {action: jog, joint: pan, direction: 1}
+        lookright: {action: jog, joint: pan, direction: -1}
+        up: {action: jog, joint: tilt, direction: -1}
+        down: {action: jog, joint: tilt, direction: 1}
+        lrstop: {action: jog_stop}
+        udstop: {action: jog_stop}
+
+        # --- IMU levelling
+        steadycamera: {action: mode, method: steady}
+        steadycameraOff: {action: mode, method: steady_off}
+
+        # --- status, buzzer, light
+        get_info: {action: info, battery: true}
+        Buzzer_Music: {action: buzzer, command: play}
+        Buzzer_Music_Off: {action: buzzer, command: stop}
+        police: {action: light, effect: police}
+        policeOff: {action: light, effect: breath, color: [0, 80, 255]}
+
+        # --- onboard LED, Robot HAT ports 1..3
+        switch_1_on: {action: led, port: 1, state: 1}
+        switch_1_off: {action: led, port: 1, state: 0}
+        switch_2_on: {action: led, port: 2, state: 1}
+        switch_2_off: {action: led, port: 2, state: 0}
+        switch_3_on: {action: led, port: 3, state: 1}
+        switch_3_off: {action: led, port: 3, state: 0}
+
+        # --- automatic modes
+        automatic: {action: mode, method: automatic}
+        automaticOff: {action: stop}
+        keepDistance: {action: mode, method: keep_distance}
+        keepDistanceOff: {action: stop}
+
+        # --- vision
+        findColor: {action: mode, method: vision_color}
+        motionGet: {action: mode, method: vision_motion}
+        CVFL: {action: mode, method: vision_line}
+        stopCV: {action: vision_stop}
+        CVFLL1: {action: line_pos, index: 1, args: 1}
+        CVFLL2: {action: line_pos, index: 2, args: 1}
+        CVFLColorSet: {action: color_index, args: 1}
+
+      dict:
+        findColorSet: {action: color}
+        lightMode: {action: light}
+
+    # --- browser profile
+    web:
+      auth:
+        enabled: true
+        username: admin
+        password: "123456"
+      line_pos_scale: 1
+      commands:
+        # --- stop / stand
+        DTS: {action: halt}
+        DS: {action: stop}
+        TS: {action: stop}
+        stop: {action: stop}
+        stand: {action: stop}
+
+        # --- walking
+        forward: {action: drive, direction: 1, speed: current}
+        backward: {action: drive, direction: -1, speed: current}
+        left: {action: turn, direction: -1}
+        right: {action: turn, direction: 1}
+        wsB: {action: speed, args: 1}
+        
+        # pace: fast = tripod, slow = ripple; switches mid-walk, keeps the mode
+        fast: {action: gait, name: tripod}
+        slow: {action: gait, name: ripple}
+
+        # --- camera gimbal (ch12 pan, ch13 tilt); ch14 pans the ultrasonic
+        lookleft: {action: jog, joint: pan, direction: 1}
+        lookright: {action: jog, joint: pan, direction: -1}
+        up: {action: jog, joint: tilt, direction: -1}
+        down: {action: jog, joint: tilt, direction: 1}
+        lrstop: {action: jog_stop}
+        udstop: {action: jog_stop}
+
+        # --- IMU levelling
+        steadycamera: {action: mode, method: steady}
+        steadycameraOff: {action: mode, method: steady_off}
+
+        # --- status, buzzer, light
+        get_info: {action: info, battery: false}
+        Buzzer_Music: {action: buzzer, command: play}
+        Buzzer_Music_Off: {action: buzzer, command: stop}
+        police: {action: light, effect: police}
+        policeOff: {action: light, effect: breath, color: [0, 80, 255]}
+
+        # --- onboard LED, Robot HAT ports 1..3
+        switch_1_on: {action: led, port: 1, state: 1}
+        switch_1_off: {action: led, port: 1, state: 0}
+        switch_2_on: {action: led, port: 2, state: 1}
+        switch_2_off: {action: led, port: 2, state: 0}
+        switch_3_on: {action: led, port: 3, state: 1}
+        switch_3_off: {action: led, port: 3, state: 0}
+
+        # --- automatic modes
+        automatic: {action: mode, method: automatic}
+        automaticOff: {action: stop}
+        keepDistance: {action: mode, method: keep_distance}
+        keepDistanceOff: {action: stop}
+
+        # --- vision
+        findColor: {action: mode, method: vision_color}
+        motionGet: {action: mode, method: vision_motion}
+        CVFL: {action: mode, method: vision_line}
+        stopCV: {action: vision_stop}
+        CVFLSP: {action: line_threshold, args: 1}
+        CVFLL1: {action: line_pos, index: 1, args: 1}
+        CVFLL2: {action: line_pos, index: 2, args: 1}
+        CVFLColorSet: {action: color_index, args: 1}
+
+      dict:
+        findColorSet: {action: color}
+        lightMode: {action: light}
+
+# Six legs on ch0..ch11, camera gimbal on ch12/ch13, ultrasonic on ch14.
+# Joint polos and neutral points live in ~/.adeept/servo_calibration.json
+# (python3 -m Motion.calibrate).
+gait:
+  name: tripod             # tripod / ripple / tetrapod
+  speed: 100                  # 0..100, startup walking speed
+  # Each gait carries its own numbers: a foot that stands on 5/6 of the cycle
+  # is airborne only 1/6 of it, so ripple needs a slower cycle than a tripod to
+  # reach the same stride and lift.
+  table:
+    tripod: {stride: 27.0, lift: 18.0, period: 0.9}    # 50% airborne
+    ripple: {stride: 30.0, lift: 24.0, period: 2.5}    # 17% airborne, one leg
+    tetrapod: {stride: 30.0, lift: 24.0, period: 1.6}  # 33% airborne
+
+servo:
+  # Defaults for the sixteen joints; per-channel limits come from calibration.
+  max_vel: 300               # deg/s
+  max_acc: 1000              # deg/s^2
+
+steady:
+  # MPU6050 levelling. gain = degrees of leg trim per degree of body tilt;
+  # make it negative if the body leans further instead of going flat, which
+  # means the IMU is mounted the other way round. period = seconds between
+  # two IMU reads, samples = accelerometer reads averaged per tick.
+  gain: 0.5
+  limit: 30.0                # degrees of trim at most per leg
+  deadband: 5.0              # tilt ignored, keeps a level robot quiet
+  period: 0.1
+  samples: 5
+
+# Battery voltage divider, kOhm, and ADC reference, V.
+# Robot HAT V3.4 and older: 30 / 10.
+battery:
+  r_upper: 10
+  r_lower: 10
+  adc_vref: 5.25
+
+jog:
+  # Press-and-hold gimbal tuning. step = degrees per move, period = seconds
+  # between steps. Smaller step = smoother; smaller period = faster.
+  step: 4.0
+  period: 0.06

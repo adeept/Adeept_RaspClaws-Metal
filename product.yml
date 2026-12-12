@@ -1,6 +1,6 @@
 product:
-  name: Adeept RaspTank Metal
-  code: ADR034
+  name: Adeept RaspClaws Metal
+  code: ADR015-Metal
 
 repositories:
   - name: Adeept_RaspberryPi_Setup
