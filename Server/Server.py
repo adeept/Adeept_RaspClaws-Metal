@@ -13,6 +13,7 @@ import threading
 import yaml
 from websockets.asyncio.server import serve
 from Robot import Robot
+from Vision import Vision
 
 _SERVER_DIR = os.path.dirname(os.path.abspath(__file__))
 logger = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ class ControlRouter:
 
     def _action_gait(self, spec, args, message):
         name = args[0] if args else spec.get("name")
-        return (self.robot.set_gait(name) if name else self.robot.next_gait()), "gait"
+        return self.robot.set_gait(name), "gait"
 
     def _action_stop(self, spec, args, message):
         self.robot.stop()
@@ -114,10 +115,6 @@ class ControlRouter:
 
     def _action_halt(self, spec, args, message):
         self.robot.halt()
-        return None, ""
-
-    def _action_joint(self, spec, args, message):
-        self.robot.move_joint(spec["joint"], _number(spec.get("angle"), 90))
         return None, ""
 
     def _action_jog(self, spec, args, message):
@@ -230,10 +227,9 @@ async def _authenticate(websocket, auth):
         text = raw if isinstance(raw, str) else json.dumps(raw)
         parts = text.split(":", 1)
         if len(parts) == 2 and parts[0] == auth.get("username") and parts[1] == auth.get("password"):
-            await websocket.send("congratulation, you have connect with server\r\n"
-                                 "now, you can do something else")
+            await websocket.send("congratulation, you have connect with server\r\n")
             return await websocket.recv()
-        await websocket.send("sorry, the username or password is wrong, please submit again")
+        await websocket.send("sorry, the username or password is wrong")
 
 
 async def _client(websocket, router, auth):
@@ -275,7 +271,6 @@ def main(argv=None):
     vision_config = server.get("vision") or {}
     if vision_config.get("enabled", True):
         try:
-            from Vision import Vision
             vision = Vision.get()
             vision.start(camera_type=vision_config.get("camera", "auto"),
                          width=int(vision_config.get("width", 640)),

@@ -19,7 +19,6 @@ import os
 import subprocess
 import threading
 import time
-
 import yaml
 
 from Hardware import Ultrasonic
@@ -91,26 +90,27 @@ class Robot:
     AVOID_CLEAR_CM, AVOID_SLOW_CM = 40.0, 20.0
     AVOID_SPEED, AVOID_TURN = 0.8, 1.0
     AVOID_HOLD = 0.6
+
     # Keep_distance / follow
     FOLLOW_MIN_CM, FOLLOW_MAX_CM, FOLLOW_DEADBAND, FOLLOW_SPEED = 10.0, 20.0, 5.0, 0.8
+    
     # Background mode tick
     MODE_TICK = 0.15
 
     # Vision tracking
     VISION_TICK, VISION_TIMEOUT = 0.1, 0.2
     VISION_SPEED, VISION_TURN, VISION_DEADBAND = 0.5, 0.5, 0.15
-    # One-pole smoothing on the error, and how many frames the target may be
-    # missing before the robot stands: a dropped frame must not reset the gait.
+    # One-pole smoothing on the error, a dropped frame must not reset the gait.
     VISION_SMOOTH, VISION_MISS = 0.35, 5
     # Camera tilt while line following: degrees below neutral, 0 disables
-    VISION_TILT, VISION_TILT_DURATION = 20.0, 0.4
+    VISION_TILT, VISION_TILT_DURATION = 30.0, 0.4
 
     # IMU steady: per-leg lift trim that keeps the body level
-    STEADY_GAIN = float(_STEADY_CFG.get("gain", 1.6))
-    STEADY_LIMIT = float(_STEADY_CFG.get("limit", 18.0))
-    STEADY_DEADBAND = float(_STEADY_CFG.get("deadband", 0.6))
-    STEADY_PERIOD = float(_STEADY_CFG.get("period", 0.05))
-    STEADY_SAMPLES = int(_STEADY_CFG.get("samples", 3))
+    STEADY_GAIN = float(_STEADY_CFG.get("gain", 0.5))
+    STEADY_LIMIT = float(_STEADY_CFG.get("limit", 30.0))
+    STEADY_DEADBAND = float(_STEADY_CFG.get("deadband", 5.0))
+    STEADY_PERIOD = float(_STEADY_CFG.get("period", 0.1))
+    STEADY_SAMPLES = int(_STEADY_CFG.get("samples", 5))
     # Where each foot sits, (fore, side) in -1..1: pitch is weighted by fore,
     # roll by side, so a tilted body is levelled per corner.
     STEADY_POSITIONS = {"lf": (1, 1), "lm": (0, 1), "lb": (-1, 1),
@@ -153,15 +153,13 @@ class Robot:
 
         # PCA9685 and the sixteen joints
         self._pca = PCA9685(bus_num=self.PCA_BUS, address=self.PCA_ADDRESS, freq=self.PWM_FREQ)
-        count = self.SERVO_COUNT
-        self._cal_path = cal_path
-        self._cal = ServoCalibration.load(path=cal_path, count=count)
+        self._cal = ServoCalibration.load(path=cal_path, count=self.SERVO_COUNT)
         if self._cal.error:
             logger.info("calibration: %s (layout defaults in use)", self._cal.error)
         config = self._cal.to_config()
         for channel in config:
             config[channel].update(max_vel=self.SERVO_MAX_VEL, max_acc=self.SERVO_MAX_ACC)
-        self._bank = ServoBank(pca=self._pca, count=count, config=config)
+        self._bank = ServoBank(pca=self._pca, count=self.SERVO_COUNT, config=config)
         # Boot pose: every joint to the neutral of its calibration entry
         self._bank.jump_all({ch: joint.neutral for ch, joint in enumerate(self._bank.joints)})
 
@@ -179,6 +177,7 @@ class Robot:
         self._ticker.start()
 
         # Sensors and peripherals
+        self._led = OnBoardLED()
         self._ultra = Ultrasonic()
         self._battery = BatteryMonitor(
             r_upper=float(_BATTERY_CFG.get("r_upper", 10)),
@@ -196,16 +195,14 @@ class Robot:
         self._imu = None
         try:
             self._imu = MPU6050()
-        except Exception as exc:
-            logger.warning("MPU6050 is not available: %s, steady mode disabled", exc)
+        except Exception:
+            logger.warning("MPU6050 is not available, steady mode disabled")
 
         self._oled = None
         try:
             self._oled = OLED()
         except Exception:
             logger.warning("Failed to initialize OLED, Please check whether the OLED is installed.")
-
-        self._led = OnBoardLED()
 
         if self._oled is not None:
             self._oled_status()
@@ -221,8 +218,7 @@ class Robot:
             config = subprocess.run(["ifconfig", "wlan0"], capture_output=True, text=True, timeout=0.5)
             ip = next((line.split()[1] for line in config.stdout.splitlines()
                        if line.strip().startswith("inet ") and len(line.split()) > 1), "")
-            link = subprocess.run(["iw", "dev", "wlan0", "link"],
-                                  capture_output=True, text=True, timeout=0.5)
+            link = subprocess.run(["iw", "dev", "wlan0", "link"], capture_output=True, text=True, timeout=0.5)
             mode = "Station Mode" if "Connected" in link.stdout else "AP Mode"
         except Exception:
             mode = ""
@@ -314,8 +310,7 @@ class Robot:
             self.stop()
             return
         fore = 1.0 if direction >= 0 else -1.0
-        # A phone repeats the same hold command every second; restarting the
-        # walk on each repeat would redraw the OLED and stall the servo tick.
+        # A phone repeats the same hold command every second
         with self._lock:
             if self._mode == "walk" and self._gait.fore == fore and self._gait.sway == 0.0:
                 return
@@ -340,7 +335,6 @@ class Robot:
         self._set_mode("walk")
 
     def _walk_at(self, fore=0.0, sway=0.0, speed=None):
-        """Used by the mode thread: change the gait without stopping the mode."""
         with self._lock:
             if fore or sway:
                 self._gait.walk(fore, sway, speed if speed is not None else self._speed / 100.0)
@@ -369,30 +363,17 @@ class Robot:
             self._speed = speed
             self._gait.speed = speed / 100.0
 
-    # ------------------------------------------------------------------
-    # onboard LED (Robot HAT, ports 1..3)
-    # ------------------------------------------------------------------
     def set_led(self, port, status):
         """Switch one onboard LED: port 1..3, status 1 = on / 0 = off."""
         if self._led is not None:
             self._led.set_led(int(port), int(status))
 
-    # ------------------------------------------------------------------
-    # gait
-    # ------------------------------------------------------------------
     def set_gait(self, name):
         """Switch gait by name, one of this body's algorithms."""
         name = str(name).lower()
         with self._lock:
             self._gait.name = name
-        self._oled_status()
         return self._gait.name
-
-    def next_gait(self):
-        with self._lock:
-            name = self._gait.next_gait()
-        self._oled_status()
-        return name
 
     # ------------------------------------------------------------------
     # gimbal and joints
@@ -403,14 +384,6 @@ class Robot:
         if channel is None or not 0 <= channel < self.SERVO_COUNT:
             raise ValueError("joint must be one of %s, got %r" % (sorted(self.JOINTS), joint))
         return channel
-
-    def move_joint(self, joint, angle, duration=None):
-        """Absolute angle in servo degrees (0..180)."""
-        channel = self._resolve(joint)
-        self._ensure_open()
-        with self._lock:
-            joint = self._bank.joints[channel]
-            joint.move_to(max(joint.min_angle, min(joint.max_angle, float(angle))), duration)
 
     def gimbal(self, pan=None, tilt=None, duration=None):
         """Aim the camera gimbal; values are offsets around the calibrated neutral."""
@@ -436,9 +409,8 @@ class Robot:
         direction = 1.0 if direction >= 0 else -1.0
         self._jog_channel = channel
         self._jog_stop = threading.Event()
-        self._jog_thread = threading.Thread(
-            target=self._jog_loop, args=(channel, direction),
-            name="robot-jog-ch%d" % channel, daemon=True)
+        self._jog_thread = threading.Thread(target=self._jog_loop, args=(channel, direction),
+                                            name="robot-jog-ch%d" % channel, daemon=True)
         self._jog_thread.start()
 
     def _jog_loop(self, channel, direction):
@@ -469,12 +441,12 @@ class Robot:
         self._start_mode("steady", self._steady_step, self.STEADY_PERIOD)
 
     def steady_off(self):
-        """Stop levelling and hand the lift joints back to the gait."""
         if self._mode == "steady":
             self._stop_mode()
 
     def _steady_step(self):
-        """One levelling tick: one IMU read in, six lift trims out."""
+        """One levelling tick: one IMU read in, six lift trims out.
+        Due to the mounting orientation of the MPU6050, the pitch and roll need to be swapped here."""
         _roll, _pitch, _ = self._imu.get_rpy_averaged(self.STEADY_SAMPLES)
         roll = _pitch
         pitch = _roll
@@ -501,6 +473,7 @@ class Robot:
 
     def vision_color(self):
         self._start_mode("vision_color", self._vision_color_step, self.VISION_TICK, vision_mode="findColor")
+        self._tilt_offset(self.VISION_TILT/2, self.VISION_TILT_DURATION)
 
     def vision_motion(self):
         """Chase the largest moving object (Vision "watchDog")."""
@@ -547,7 +520,6 @@ class Robot:
         self._ensure_open()
         self._stop_mode()
         if vision_mode is not None:
-            self._vision.start()
             self._vision.set_mode(vision_mode)
             self._vision_seq = self._vision.result_seq()
             self._vision_error = 0.0
@@ -565,7 +537,7 @@ class Robot:
         was_vision = previous in self.VISION_MODES
         stop, thread = self._mode_stop, self._mode_thread
         self._mode_stop = self._mode_thread = None
-        if previous == "vision_line":
+        if previous == "vision_line" or previous == "vision_color":
             self._tilt_offset(0.0)
         self._mode = "stand"
         if stop is not None:
@@ -574,7 +546,7 @@ class Robot:
             thread.join(timeout=1.0)
         if previous == "steady":
             with self._lock:
-                self._gait.set_trim(None)
+                self._gait.set_trim()
         if was_vision and self._vision is not None and self._vision.is_running():
             self._vision.set_mode("none")
         if previous != "stand":
@@ -593,7 +565,6 @@ class Robot:
             stop.wait(self.MODE_TICK if period is None else period)
 
     def _avoid_step(self):
-        """Clear -> walk on, slow band -> swing to one side, close -> back off."""
         distance = self._ultra.get_distance()
         if distance > self.AVOID_CLEAR_CM:
             self._walk_at(self.AVOID_SPEED, 0.0)
@@ -618,7 +589,6 @@ class Robot:
         time.sleep(self.AVOID_HOLD)
 
     def _follow_step(self):
-        """Keep 10..20 cm behind the object in front, deadband avoids hunting."""
         distance = self._ultra.get_distance()
         if distance > self.FOLLOW_MAX_CM + self.FOLLOW_DEADBAND:
             self._walk_at(self.FOLLOW_SPEED, 0.0)
@@ -671,14 +641,11 @@ class Robot:
         self._stop_ticker()
         with self._lock:
             self._bank.close()
-            if self._ultra is not None:
-                self._ultra.close()
-            self._ultra = None
-            for device in (self._battery, self._buzzer, self._oled, self._led, self._ws2812, self._imu):
+            for device in (self._battery, self._buzzer, self._oled, self._led, self._ws2812, self._imu, self._ultra, self._system_info):
                 if device is not None:
                     device.close()
             self._battery = self._buzzer = self._oled = self._led = None
-            self._system_info = self._ws2812 = self._imu = None
+            self._system_info = self._ws2812 = self._imu = self._ultra = self._system_info = None
             self._pca.deinit()
 
     def __enter__(self):
