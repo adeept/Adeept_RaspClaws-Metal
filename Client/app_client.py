@@ -14,7 +14,7 @@ from PySide6.QtWebSockets import QWebSocket
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QColorDialog, QComboBox, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
-    QSizePolicy, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget,
+    QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget,
 )
 
 LOGO = Path(__file__).resolve().with_name("logo.png")
@@ -27,7 +27,7 @@ QToolButton, QPushButton { background:#0277bd; border:none; border-radius:4px; p
 QToolButton:hover, QPushButton:hover { background:#0288d1; }
 QToolButton:pressed, QPushButton:pressed { background:#01579b; }
 QToolButton:disabled, QPushButton:disabled { background:#37474f; color:#78909c; }
-QLineEdit, QSpinBox, QComboBox { background:#0f1214; border:1px solid #37474f; border-radius:3px; padding:3px 6px; }
+QLineEdit, QComboBox { background:#0f1214; border:1px solid #37474f; border-radius:3px; padding:3px 6px; }
 QSlider::groove:horizontal { height:4px; background:#37474f; border-radius:2px; }
 QSlider::handle:horizontal { width:14px; margin:-5px 0; border-radius:7px; background:#4fc3f7; }
 QPlainTextEdit { border:1px solid #263238; border-radius:4px; background:#0f1214; font-family:Consolas; font-size:11px; }
@@ -45,10 +45,12 @@ QToolButton:checked {{ background:{checked}; }}
 
 ACCENTS = {
     "drive": "#1565c0",
-    "arm": "#00796b",
-    "gimbal": "#00897b",
+    "gait": "#6d4c41",
+    "gimbal": "#00796b",
+    "balance": "#00897b",
     "modes": "#5e35b1",
     "aux": "#546e7a",
+    "led": "#c62828",
     "lights": "#ef6c00",
     "find": "#00838f",
     "vision": "#00838f",
@@ -260,28 +262,31 @@ class VideoView(QWidget):
 
 class Client(QWidget):
     KEYS = {
-        Qt.Key_Up: "forward 1",
-        Qt.Key_Down: "backward 1",
-        Qt.Key_Left: "left 1",
-        Qt.Key_Right: "right 1",
+        Qt.Key_Up: "forward",
+        Qt.Key_Down: "backward",
+        Qt.Key_Left: "left",
+        Qt.Key_Right: "right",
     }
+    SPEED = (0, 100, 60)
 
     def __init__(self, host=""):
         super().__init__()
-        self.setWindowTitle("Adeept RaspTank Metal — App Client")
-        self.resize(1340, 906)
-        self.setMinimumSize(1200, 880)
+        self.setWindowTitle("Adeept RaspClaws Metal — App Client")
+        self.resize(1340, 932)
+        self.setMinimumSize(1200, 908)
         self.setStyleSheet(STYLE)
         mark = QPixmap(str(LOGO))
         if not mark.isNull():
             self.setWindowIcon(QIcon(mark))
-        self._store = QSettings("Adeept", "RaspTank Metal Client")
+        self._store = QSettings("Adeept", "Adeept RaspClaws-Metal App")
         self._link = CommandLink(self)
         self._video = VideoFeed(self)
         self._modes = QButtonGroup(self)
         self._modes.setExclusive(False)
-        self._light_modes = QButtonGroup(self)
-        self._light_modes.setExclusive(True)
+        self._gaits = QButtonGroup(self)
+        self._gaits.setExclusive(True)
+        self._lights = QButtonGroup(self)
+        self._lights.setExclusive(True)
         self._active_mode = None
         self._suppress_modes = False
         self._held = set()
@@ -304,7 +309,7 @@ class Client(QWidget):
         box.setLayout(layout)
         return box
 
-    def _hold(self, text, command, release, size=(64, 42)):
+    def _hold(self, text, command, release, size=(64, 38)):
         button = QToolButton()
         button.setText(text)
         button.setToolTip(command)
@@ -314,13 +319,26 @@ class Client(QWidget):
         button.released.connect(lambda: self._command(release))
         return button
 
+    def _mode_button(self, text, command, stop, tip=None, height=32):
+        button = QToolButton()
+        button.setText(text)
+        button.setToolTip(tip or "%s / %s" % (command, stop))
+        button.setCheckable(True)
+        button.setMinimumHeight(height)
+        button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        button.setProperty("command", command)
+        button.setProperty("stop", stop)
+        button.toggled.connect(lambda on, btn=button: self._mode_toggled(btn, on))
+        self._modes.addButton(button)
+        return button
+
     def _brand(self):
         label = QLabel()
         label.setObjectName("brand")
         pixmap = QPixmap(str(LOGO))
         if not pixmap.isNull():
             label.setPixmap(pixmap.scaledToHeight(30, Qt.SmoothTransformation))
-            label.setToolTip("Adeept RaspTank Metal")
+            label.setToolTip("Adeept RaspClaws Metal")
         else:
             label.setText("Adeept")
         return label
@@ -355,20 +373,17 @@ class Client(QWidget):
         left = QVBoxLayout()
         left.setContentsMargins(9, 9, 9, 0)
         left.setSpacing(8)
-        left.addWidget(self._drive_box())
-        left.addWidget(self._arm_box())
-        left.addWidget(self._gimbal_box())
-        left.addWidget(self._mode_box())
-        left.addWidget(self._aux_box())
-        left.addWidget(self._light_box())
+        for box in (self._drive_box(), self._gait_box(), self._gimbal_box(), self._balance_box(),
+                    self._mode_box(), self._aux_box(), self._led_box(), self._light_box()):
+            left.addWidget(box)
         left.addStretch(1)
         panel = QWidget()
         panel.setLayout(left)
-        panel.setFixedWidth(372)
+        panel.setFixedWidth(380)
         vision = QHBoxLayout()
         vision.setSpacing(8)
         vision.addWidget(self._find_box(), 1)
-        vision.addWidget(self._vision_box(), 1)
+        vision.addWidget(self._line_box(), 1)
         right = QVBoxLayout()
         right.setSpacing(8)
         right.addWidget(self._video_view, 1)
@@ -387,15 +402,18 @@ class Client(QWidget):
         grid.setSpacing(4)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        grid.addWidget(self._hold("Forward", "forward 1", "stop"), 0, 0, 1, 2)
-        grid.addWidget(self._hold("Left", "left 1", "stop"), 1, 0)
-        grid.addWidget(self._hold("Right", "right 1", "stop"), 1, 1)
-        grid.addWidget(self._hold("Backward", "backward 1", "stop"), 2, 0, 1, 2)
-        self._speed_label = QLabel("5")
-        self._speed_label.setFixedWidth(22)
+        grid.addWidget(self._hold("Forward", "forward", "stop"), 0, 0, 1, 2)
+        grid.addWidget(self._hold("Turn Left", "left", "stop"), 1, 0)
+        grid.addWidget(self._hold("Turn Right", "right", "stop"), 1, 1)
+        grid.addWidget(self._hold("Backward", "backward", "stop"), 2, 0, 1, 2)
+        low, high, start = self.SPEED
+        self._speed_label = QLabel("--")
+        self._speed_label.setFixedWidth(30)
         self._speed = QSlider(Qt.Horizontal)
-        self._speed.setRange(1, 10)
-        self._speed.setValue(int(self._store.value("speed", 5)))
+        self._speed.setRange(low, high)
+        self._speed.setSingleStep(5)
+        self._speed.setPageStep(10)
+        self._speed.setValue(max(low, min(high, int(self._store.value("speed", start)))))
         self._speed_label.setText(str(self._speed.value()))
         self._speed.valueChanged.connect(self._speed_changed)
         row = QHBoxLayout()
@@ -406,75 +424,83 @@ class Client(QWidget):
         grid.addLayout(row, 3, 0, 1, 2)
         return self._box("Drive", grid, ACCENTS["drive"])
 
-    def _arm_box(self):
+    def _gait_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        joints = (
-            ("Arm Up", "armUp", "Arm Down", "armDown", "armStop"),
-            ("Hand Up", "handUp", "Hand Down", "handDown", "handStop"),
-            ("Wrist Left", "lookLeft", "Wrist Right", "lookRight", "lrStop"),
-            ("Grab", "grab", "Loose", "loose", "glStop"),
-        )
-        for row, (left_text, left_cmd, right_text, right_cmd, stop) in enumerate(joints):
-            grid.addWidget(self._hold(left_text, left_cmd, stop, (150, 36)), row, 0)
-            grid.addWidget(self._hold(right_text, right_cmd, stop, (150, 36)), row, 1)
-        return self._box("Arm", grid, ACCENTS["arm"])
+        for column, (text, command, gait) in enumerate((("Fast", "fast", "tripod"), ("Slow", "slow", "ripple"))):
+            button = QToolButton()
+            button.setText(text)
+            button.setToolTip("%s — %s gait" % (command, gait))
+            button.setCheckable(True)
+            button.setMinimumHeight(32)
+            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            button.toggled.connect(lambda on, cmd=command: on and self._command(cmd))
+            self._gaits.addButton(button)
+            grid.addWidget(button, 0, column)
+        self._gaits.buttons()[0].setChecked(True)
+        return self._box("Gait", grid, ACCENTS["gait"])
 
     def _gimbal_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        grid.addWidget(self._hold("Gimbal Up", "up", "udstop", (150, 34)), 0, 0)
-        grid.addWidget(self._hold("Gimbal Down", "down", "udstop", (150, 34)), 0, 1)
+        grid.addWidget(self._hold("Cam Up", "up", "udstop", (150, 32)), 0, 0, 1, 2)
+        grid.addWidget(self._hold("Cam Left", "lookleft", "lrstop", (150, 32)), 1, 0)
+        grid.addWidget(self._hold("Cam Right", "lookright", "lrstop", (150, 32)), 1, 1)
+        grid.addWidget(self._hold("Cam Down", "down", "udstop", (150, 32)), 2, 0, 1, 2)
         return self._box("Gimbal", grid, ACCENTS["gimbal"])
+
+    def _balance_box(self):
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        grid.addWidget(self._mode_button("Steady", "steadycamera", "steadycameraOff",
+                                         "MPU6050 levelling of the six legs", 30), 0, 0)
+        return self._box("Balance", grid, ACCENTS["balance"])
 
     def _mode_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        for index, command in enumerate(("automatic", "keepDistance", "motionGet")):
-            button = QToolButton()
-            button.setText(nice(command))
-            button.setToolTip(command)
-            button.setProperty("command", command)
-            button.setCheckable(True)
-            button.setMinimumHeight(34)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            button.toggled.connect(lambda on, cmd=command: self._mode_toggled(cmd, on))
-            self._modes.addButton(button)
-            grid.addWidget(button, index // 2, index % 2)
+        grid.addWidget(self._mode_button("Automatic", "automatic", "stop"), 0, 0)
+        grid.addWidget(self._mode_button("Keep Distance", "keepDistance", "stop"), 0, 1)
+        grid.addWidget(self._mode_button("Motion Get", "motionGet", "stop"), 1, 0, 1, 2)
         return self._box("Modes", grid, ACCENTS["modes"])
 
     def _find_box(self):
         row = QHBoxLayout()
         row.setSpacing(5)
-        self._find_toggle = QToolButton()
-        self._find_toggle.setText("Find Color")
-        self._find_toggle.setToolTip("findColor / stopCV")
-        self._find_toggle.setCheckable(True)
-        self._find_toggle.setMinimumHeight(34)
-        self._find_toggle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self._find_toggle.toggled.connect(self._find_toggled)
+        self._find = self._mode_button("Find Color", "findColor", "stopCV", "findColor / stopCV")
         self._find_rgb = QColor(str(self._store.value("findColor", "#e53935")))
         self._find_swatch = QToolButton()
-        self._find_swatch.setFixedSize(38, 34)
-        self._find_swatch.setToolTip("color to track")
+        self._find_swatch.setFixedSize(38, 32)
+        self._find_swatch.setToolTip("colour to track, click the video to sample")
         self._find_swatch.clicked.connect(self._pick_find_rgb)
         self._find_label = QLabel(self._find_rgb.name().upper())
         self._find_label.setStyleSheet("color:#8fb3ba")
         pick = QPushButton("RGB")
         pick.setFixedWidth(44)
         pick.clicked.connect(self._pick_find_rgb)
-        row.addWidget(self._find_toggle, 1)
+        row.addWidget(self._find, 1)
         row.addWidget(self._find_swatch)
         row.addWidget(self._find_label)
         row.addWidget(pick)
         self._refresh_find_swatch()
         return self._box("Find Color", row, ACCENTS["find"])
+
+    def _line_box(self):
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self._line = self._mode_button("Line Follow", "CVFL", "stopCV", "CVFL / stopCV")
+        self._line_color = QComboBox()
+        self._line_color.setFixedWidth(96)
+        self._line_color.addItems(("White line", "Black line"))
+        self._line_color.currentIndexChanged.connect(
+            lambda index: self._command("CVFLColorSet %d" % (1 - index)))
+        row.addWidget(self._line, 1)
+        row.addWidget(self._line_color)
+        return self._box("Line Follower", row, ACCENTS["vision"])
 
     def _aux_box(self):
         grid = QGridLayout()
@@ -482,79 +508,64 @@ class Client(QWidget):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         home = QPushButton("Home")
-        home.setToolTip("home")
-        home.clicked.connect(lambda: self._command("home"))
+        home.setToolTip("DTS — every joint back to its calibrated neutral")
+        home.clicked.connect(lambda: self._command("DTS"))
         self._buzzer = QToolButton()
         self._buzzer.setText("Buzzer Music")
         self._buzzer.setToolTip("Buzzer_Music / Buzzer_Music_Off")
         self._buzzer.setCheckable(True)
-        self._buzzer.setMinimumHeight(32)
+        self._buzzer.setMinimumHeight(30)
         self._buzzer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._buzzer.toggled.connect(self._buzzer_changed)
         grid.addWidget(home, 0, 0)
         grid.addWidget(self._buzzer, 0, 1)
         return self._box("Auxiliary", grid, ACCENTS["aux"])
 
+    def _led_box(self):
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        for port in (1, 2, 3):
+            button = QToolButton()
+            button.setText("P%d" % port)
+            button.setToolTip("switch_%d_on / switch_%d_off" % (port, port))
+            button.setCheckable(True)
+            button.setMinimumHeight(30)
+            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            button.toggled.connect(lambda on, p=port: self._command("switch_%d_%s" % (p, "on" if on else "off")))
+            row.addWidget(button)
+        return self._box("Onboard LED", row, ACCENTS["led"])
+
     def _light_box(self):
         grid = QGridLayout()
         grid.setSpacing(4)
-        for index, effect in enumerate(("police", "rainbow", "flowing", "breath")):
+        for column, effect in enumerate(("police", "rainbow", "flowing", "breath")):
             button = QToolButton()
             button.setText(nice(effect))
             button.setToolTip(effect)
             button.setCheckable(True)
-            button.setMinimumHeight(30)
+            button.setMinimumHeight(28)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             button.toggled.connect(lambda on, name=effect: on and self._light_effect(name))
-            self._light_modes.addButton(button)
-            grid.addWidget(button, index // 2, index % 2)
+            self._lights.addButton(button)
+            grid.addWidget(button, 0, column)
+            grid.setColumnStretch(column, 1)
         self._light_swatch = QToolButton()
-        self._light_swatch.setFixedSize(38, 30)
-        self._light_swatch.setToolTip("send RGB to flowing / breath")
+        self._light_swatch.setFixedSize(38, 28)
+        self._light_swatch.setToolTip("colour sent to flowing / breath")
         self._light_swatch.clicked.connect(self._pick_rgb)
         self._rgb_label = QLabel(self._rgb.name().upper())
         self._rgb_label.setStyleSheet("color:#8fb3ba")
         pick = QPushButton("RGB")
         pick.clicked.connect(self._pick_rgb)
-        off = QPushButton("Police Off")
-        off.setToolTip("policeOff")
+        off = QPushButton("Off")
+        off.setToolTip("policeOff — back to gentle blue breathing")
         off.clicked.connect(self._light_off)
-        grid.addWidget(self._light_swatch, 2, 0)
-        grid.addWidget(self._rgb_label, 2, 1)
-        grid.addWidget(pick, 2, 2)
-        grid.addWidget(off, 3, 0, 1, 3)
+        grid.addWidget(self._light_swatch, 1, 0)
+        grid.addWidget(self._rgb_label, 1, 1)
+        grid.addWidget(pick, 1, 2)
+        grid.addWidget(off, 1, 3)
         self._refresh_swatch()
         return self._box("WS2812 Lights", grid, ACCENTS["lights"])
-
-    def _vision_box(self):
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        self._cvfl = QToolButton()
-        self._cvfl.setText("CVFL")
-        self._cvfl.setToolTip("CVFL / stop")
-        self._cvfl.setCheckable(True)
-        self._cvfl.setFixedWidth(72)
-        self._cvfl.setMinimumHeight(30)
-        self._cvfl.toggled.connect(self._cvfl_toggled)
-        self._threshold = QSpinBox()
-        self._threshold.setRange(0, 255)
-        self._threshold.setFixedWidth(80)
-        self._threshold.setValue(int(self._store.value("threshold", 80)))
-        self._threshold.editingFinished.connect(
-            lambda: self._command("CVFLSP %d" % self._threshold.value()))
-        self._line_color = QComboBox()
-        self._line_color.setFixedWidth(106)
-        self._line_color.addItems(("White line", "Black line"))
-        self._line_color.currentIndexChanged.connect(
-            lambda index: self._command("CVFLColorSet %d" % (1 - index)))
-        row.addWidget(self._cvfl)
-        row.addWidget(QLabel("CVFLSP"))
-        row.addWidget(self._threshold)
-        row.addSpacing(10)
-        row.addWidget(QLabel("CVFLColorSet"))
-        row.addWidget(self._line_color)
-        row.addStretch(1)
-        return self._box("Line Follower", row, ACCENTS["vision"])
 
     def _wire(self):
         self._toggle_button.clicked.connect(self._toggle)
@@ -575,6 +586,7 @@ class Client(QWidget):
             self._link.close()
             self._video.close()
             self._video_view.clear()
+            self._clear_modes()
             self._log_line("disconnected")
             return
         host = self._host.text().strip()
@@ -597,9 +609,10 @@ class Client(QWidget):
 
     def _command(self, text, quiet=False):
         if not self._link.send(text):
-            return
+            return False
         if not quiet:
             self._log_line("> " + text)
+        return True
 
     def _speed_changed(self, value):
         self._speed_label.setText(str(value))
@@ -610,52 +623,28 @@ class Client(QWidget):
         self._suppress_modes = True
         for button in self._modes.buttons():
             button.setChecked(False)
-        self._find_toggle.setChecked(False)
-        self._cvfl.setChecked(False)
         self._suppress_modes = False
         self._active_mode = None
 
-    def _start_mode(self, command):
+    def _start_mode(self, button):
+        command = button.property("command")
         self._active_mode = command
         self._suppress_modes = True
-        for button in self._modes.buttons():
-            button.setChecked(button.property("command") == command)
-        if command != "findColor":
-            self._find_toggle.setChecked(False)
-        if command != "CVFL":
-            self._cvfl.setChecked(False)
+        for other in self._modes.buttons():
+            other.setChecked(other is button)
         self._suppress_modes = False
+        if command == "findColor":
+            self._send_find_color()
         self._command(command)
 
-    def _off_mode(self, command, stop):
-        if self._active_mode == command:
+    def _mode_toggled(self, button, on):
+        if self._suppress_modes:
+            return
+        if on:
+            self._start_mode(button)
+        elif self._active_mode == button.property("command"):
             self._active_mode = None
-            self._command(stop)
-
-    def _mode_toggled(self, command, on):
-        if self._suppress_modes:
-            return
-        if on:
-            self._start_mode(command)
-        else:
-            self._off_mode(command, "stop")
-
-    def _cvfl_toggled(self, on):
-        if self._suppress_modes:
-            return
-        if on:
-            self._start_mode("CVFL")
-        else:
-            self._off_mode("CVFL", "stop")
-
-    def _find_toggled(self, on):
-        if self._suppress_modes:
-            return
-        if on:
-            self._send_find_color()
-            self._start_mode("findColor")
-        else:
-            self._off_mode("findColor", "stopCV")
+            self._command(button.property("stop"))
 
     def _stop_all(self):
         self._clear_modes()
@@ -670,10 +659,10 @@ class Client(QWidget):
             self._log_line("> %s %s" % (effect, self._rgb.name().upper()))
 
     def _light_off(self):
-        self._light_modes.setExclusive(False)
-        for button in self._light_modes.buttons():
+        self._lights.setExclusive(False)
+        for button in self._lights.buttons():
             button.setChecked(False)
-        self._light_modes.setExclusive(True)
+        self._lights.setExclusive(True)
         self._effect = "breath"
         self._command("policeOff")
 
@@ -711,7 +700,7 @@ class Client(QWidget):
         self._find_rgb = color
         self._store.setValue("findColor", color.name())
         self._refresh_find_swatch()
-        if self._find_toggle.isChecked():
+        if self._find.isChecked():
             self._send_find_color()
 
     def _buzzer_changed(self, on):
@@ -722,7 +711,7 @@ class Client(QWidget):
         self._store.setValue("findColor", self._find_rgb.name())
         self._refresh_find_swatch()
         self._link.send_object({"title": "findColorSet", "data": [red, green, blue]})
-        self._log_line("color sampled %s" % self._find_rgb.name().upper())
+        self._log_line("colour sampled %s" % self._find_rgb.name().upper())
 
     def _poll_info(self):
         if self._link.online:
@@ -731,6 +720,8 @@ class Client(QWidget):
     def _on_reply(self, title, data):
         if title == "get_info" and isinstance(data, list):
             self._show_info(data)
+        elif title == "gait" and data:
+            self._log_line("gait: %s" % data)
 
     def _show_info(self, data):
         values = ["--"] * 4
@@ -747,7 +738,7 @@ class Client(QWidget):
     def eventFilter(self, watched, event):
         if event.type() in (QEvent.KeyPress, QEvent.KeyRelease):
             focus = QApplication.focusWidget()
-            if not isinstance(focus, (QLineEdit, QSpinBox, QComboBox, QPlainTextEdit)):
+            if not isinstance(focus, (QLineEdit, QComboBox, QPlainTextEdit)):
                 if event.key() == Qt.Key_Escape and event.type() == QEvent.KeyPress:
                     self._stop_all()
                     return True
@@ -780,7 +771,7 @@ class Client(QWidget):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Adeept RaspTank Metal app-mode desktop client")
+    parser = argparse.ArgumentParser(description="Adeept RaspClaws Metal app-mode desktop client")
     parser.add_argument("--host", default="192.168.4.1", help="Robot Server IP, connect immediately")
     args = parser.parse_args(argv)
     app = QApplication(sys.argv[:1])

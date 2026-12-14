@@ -5,15 +5,26 @@
 """
 Adeept RaspClaws Metal: six legs, one gimbal, one ultrasonic, one IMU.
 
-                  ultra 14
-                 camera 12 13
-                  ________
-     left_I  1 0 |        | 10 11  right_I
-                 |        |
-    left_II  3 2 |  body  | 8 9  right_II
-                 |        |
-   left_III  5 4 |________| 6 7  right_III
+                                 FRONT
+                         ┌───────────────────┐
+                         │    ultrasonic     │
+                         │    ch14 (pan)     │
+                         └─────────┬─────────┘
+                                   │
+                      ┌────────────┬────────────┐
+┌─────── lf ───────┐  │                         │  ┌─────── rf ───────┐
+│  hip 0 · knee 1  │──┤         camera          ├──│ hip 10 · knee 11 │
+└──────────────────┘  │        ch12 pan         │  └──────────────────┘
+┌─────── lm ───────┐  │        ch13 tilt        │  ┌─────── rm ───────┐
+│  hip 2 · knee 3  │──┤    (mounted on top)     ├──│  hip 8 · knee 9  │
+└──────────────────┘  │                         │  └──────────────────┘
+┌─────── lb ───────┐  │         B O D Y         │  ┌─────── rb ───────┐
+│  hip 4 · knee 5  │──┤        top view         ├──│  hip 6 · knee 7  │
+└──────────────────┘  │                         │  └──────────────────┘
+                      └─────────────────────────┘
+                                 REAR
 """
+
 import logging
 import os
 import subprocess
