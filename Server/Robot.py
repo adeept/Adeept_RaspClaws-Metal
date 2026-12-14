@@ -397,10 +397,6 @@ class Robot:
             joint = self._bank.joints[channel]
             joint.move_to(joint.to_absolute(offset), duration)
 
-    def _tilt_offset(self, offset, duration=None):
-        """Aim the camera gimbal: positive looks down, through the joint polarity."""
-        self._move_offset(self.TILT, offset, duration)
-
     def jog_joint(self, joint, direction):
         """Press-and-hold jog for pan, tilt or sonar."""
         channel = self._resolve(joint)
@@ -455,6 +451,7 @@ class Robot:
         gain, limit = self.STEADY_GAIN, self.STEADY_LIMIT
         trim = {name: max(-limit, min(limit, gain * (pitch * fore + roll * side)))
                 for name, (fore, side) in self.STEADY_POSITIONS.items()}
+        self.gimbal(0.0, -pitch, duration=self.STEADY_PERIOD)
         with self._lock:
             self._gait.set_trim(trim)
 
@@ -469,11 +466,11 @@ class Robot:
 
     def vision_line(self):
         self._start_mode("vision_line", self._vision_line_step, self.VISION_TICK, vision_mode="findline")
-        self._tilt_offset(self.VISION_TILT, self.VISION_TILT_DURATION)
+        self.gimbal(0.0, self.VISION_TILT, self.VISION_TILT_DURATION)
 
     def vision_color(self):
         self._start_mode("vision_color", self._vision_color_step, self.VISION_TICK, vision_mode="findColor")
-        self._tilt_offset(self.VISION_TILT/2, self.VISION_TILT_DURATION)
+        self.gimbal(0.0, self.VISION_TILT/2, self.VISION_TILT_DURATION)
 
     def vision_motion(self):
         """Chase the largest moving object (Vision "watchDog")."""
@@ -519,7 +516,12 @@ class Robot:
     def _start_mode(self, mode, step, period=None, vision_mode=None):
         self._ensure_open()
         self._stop_mode()
+        if self._gait.name != "tripod":
+            with self._lock:
+                self._gait.name = "tripod"
+
         if vision_mode is not None:
+            self.gimbal(0.0, 0.0, duration=0.3)
             self._vision.set_mode(vision_mode)
             self._vision_seq = self._vision.result_seq()
             self._vision_error = 0.0
@@ -538,7 +540,7 @@ class Robot:
         stop, thread = self._mode_stop, self._mode_thread
         self._mode_stop = self._mode_thread = None
         if previous == "vision_line" or previous == "vision_color":
-            self._tilt_offset(0.0)
+            self.gimbal(0.0, 0.0, duration=0.3)
         self._mode = "stand"
         if stop is not None:
             stop.set()
@@ -560,7 +562,7 @@ class Robot:
                 if not stop.is_set():
                     logger.error("%s failed: %s", step.__name__, exc)
                     if self._mode in self.VISION_MODES:
-                        self._tilt_offset(0.0)
+                        self.gimbal(0.0, 0.0, duration=0.3)
                 return
             stop.wait(self.MODE_TICK if period is None else period)
 
