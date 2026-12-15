@@ -178,6 +178,28 @@ cd ~/Adeept_RaspClaws-Metal/Server
 sudo python3 -m Motion.calibrate
 ```
 
+## Routines extension
+
+`Server/Extensions/routines.py` holds `Routines`, a routine player that drives the same `ServoBank` but sits outside the control path: `Server.py` and `Robot.py` never import it, so the server has no routine command. Stop the server, then run one routine from the `Server` folder:
+
+```bash
+cd ~/Adeept_RaspClaws-Metal/Server
+sudo python3 -m Extensions.routines                # the whole number
+sudo python3 -m Extensions.routines nose 3         # nose taps, three loops
+sudo python3 -m Extensions.routines nose 3 0.22    # same, a faster beat
+```
+
+| Routine | Move |
+| ------- | ---- |
+| `nose` | front legs straight ahead, the shins nod up and down in the air, the camera dips and lifts with them |
+| `shimmy` | all six feet down, the body rocks on the knees and the gimbal swings with it |
+| `scan` | the ultrasonic sweeps left and right, the camera follows part of it |
+| `nod` | the camera tilts down and up on the gimbal |
+| `shake` | the camera pans left and right, fast, body still |
+| `routine` | nose, scan, nod, shimmy, shake, nose |
+
+
+
 ## Repository layout
 
 ```
@@ -191,6 +213,7 @@ Adeept_RaspClaws-Metal/
 │   ├── runtime.yml       profiles, gait, servo and sensor settings
 │   ├── Hardware/         device drivers
 │   ├── Motion/           servo bank, calibration, demo
+│   ├── Extensions/       preset routines, outside the control path
 │   ├── Vision/           camera capture, vision processing, Flask stream
 │   ├── Voice/            optional speech recognition
 │   └── dist/             prebuilt web console
