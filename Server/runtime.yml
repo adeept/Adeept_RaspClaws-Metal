@@ -33,7 +33,7 @@ server:
         left: {action: turn, direction: -1}
         right: {action: turn, direction: 1}
         wsB: {action: speed, args: 1}
-        
+
         # pace: fast = tripod, slow = ripple
         fast: {action: gait, name: tripod}
         slow: {action: gait, name: ripple}
@@ -190,7 +190,7 @@ steady:
 # Battery voltage divider, kOhm, and ADC reference, V.
 # Robot HAT V3.4 and older: 30 / 10.
 battery:
-  r_upper: 10
+  r_upper: 30
   r_lower: 10
   adc_vref: 5.25
 
