@@ -90,7 +90,13 @@ class Robot:
     JOG_PERIOD = float(_JOG_CFG.get("period", 0.06))
 
     # Servo ticker: the single clock of the robot
-    TICK = 0.01
+    # 0.02 s matches one PWM frame of the PCA9685 at 50 Hz. Writing faster than
+    # that cannot change the pulse the servos actually see, and it leaves the
+    # I2C bus a workable budget for all twelve channels inside one tick.
+    TICK = 0.02
+    # Diagnostics: report late ticks and the worst tick cost every few seconds.
+    # Turn back on when chasing a hitch; it costs a little log noise per window.
+    TICK_LOG = False
 
     # Buzzer startup chime
     STARTUP_BEEP = [["C5", 0.12]]
@@ -145,7 +151,6 @@ class Robot:
         self._oled_lock = threading.Lock()
         self._oled_lines = None
         self._network = ("Offline", "-")
-        self._network_at = 0.0
         self._status_stop = self._status_thread = None
         self._closed = False
         self._speed = max(0.0, min(100.0, self.DEFAULT_SPEED))
@@ -215,6 +220,11 @@ class Robot:
         except Exception:
             logger.warning("Failed to initialize OLED, Please check whether the OLED is installed.")
 
+        # Network is probed once at boot: _network_status forks ifconfig and iw,
+        # and doing that from the status thread inside a servo tick stalls the
+        # whole loop for a frame or more.
+        self._network = self._network_status()
+
         if self._oled is not None:
             self._oled_status()
             self._status_stop = threading.Event()
@@ -245,10 +255,12 @@ class Robot:
     def _oled_status(self):
         if self._oled is None:
             return
-        now = time.monotonic()
-        if now - self._network_at >= self.NETWORK_TICK:
-            self._network = self._network_status()
-            self._network_at = now
+        # One 128x64 page is a ~1 KiB I2C burst on the very bus the twelve
+        # servos are written to: about 100 ms at 100 kHz and 25 ms at 400 kHz,
+        # i.e. several tick periods. Never push it while the gait is running --
+        # the page is refreshed by the status thread once the robot stops.
+        if self._gait.moving:
+            return
         net, ip = self._network
         mode = self.MODE_LABELS.get(self._mode, self._mode)
         profile = "Profile: " + (self._profile if self._profile else "-")
@@ -276,9 +288,11 @@ class Robot:
     # ------------------------------------------------------------------
     def _tick_loop(self):
         stop, period, last = self._ticker_stop, self.TICK, time.monotonic()
+        window, ticks, worst_gap, worst_work, late = last, 0, 0.0, 0.0, 0
         while not stop.is_set():
             now = time.monotonic()
-            dt = min(now - last, 0.05)          # a stalled loop must not teleport the legs
+            gap = now - last
+            dt = min(gap, 0.05)          # a stalled loop must not teleport the legs
             last = now
             with self._lock:
                 try:
@@ -287,6 +301,20 @@ class Robot:
                 except Exception as exc:
                     logger.error("servo tick failed: %s", exc)
                     return
+            if self.TICK_LOG:
+                work = time.monotonic() - now
+                ticks += 1
+                worst_gap = max(worst_gap, gap)
+                worst_work = max(worst_work, work)
+                if gap > period * 1.5:
+                    late += 1
+                    logger.warning("late tick: gap %.1f ms, work %.1f ms (mode %s, phase %.2f)",
+                                   gap * 1000.0, work * 1000.0, self._mode, self._gait._phase)
+                if time.monotonic() - window >= 5.0:
+                    logger.info("tick window: %d cycles, worst gap %.1f ms, worst work %.1f ms, %d late",
+                                ticks, worst_gap * 1000.0, worst_work * 1000.0, late)
+                    window, ticks, late = time.monotonic(), 0, 0
+                    worst_gap = worst_work = 0.0
             stop.wait(max(0.0, period - (time.monotonic() - now)))
 
     def _stop_ticker(self):
