@@ -13,7 +13,7 @@ jobs:
   image:
     uses: adeept/Robot_Image_Builder_for_Raspberry/.github/workflows/build-robot-image.yml@main
     with:
-      image_name: ADR015-Adeept-RaspClaws-Metal
+      image_name: adeept-raspclaws-metal
       # robot_ref: ""            # default: the ref that triggered the workflow
       # install_script: install.py
       # publish: true
