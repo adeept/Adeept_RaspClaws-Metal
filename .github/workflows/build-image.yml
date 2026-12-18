@@ -17,7 +17,6 @@ jobs:
       # Lite (no desktop) - builds on the free ubuntu-24.04-arm runner.
       # Switch to desktop (needs >=30 GB free disk, so a bigger/self-hosted
       # arm64 runner) by setting: image_variant: desktop
-      image_variant: lite
       # robot_ref: ""            # default: the ref that triggered the workflow
       # install_script: install.py
       # publish: true
